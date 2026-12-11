@@ -34,6 +34,20 @@ _LOGGER = logging.getLogger(__name__)
 type DiveraConfigEntry = ConfigEntry[DiveraCoordinator]
 
 
+def _extract_alarm(payload: dict):
+    """Neuesten aktiven Alarm aus der API-Antwort extrahieren."""
+    items = payload.get("data", {}).get("alarm", {}).get("items", [])
+
+    # items kann [] (kein Alarm) oder {id: alarm_obj} (Dict) sein
+    if not items or not isinstance(items, dict):
+        return None
+
+    alarms = list(items.values())
+    _LOGGER.debug("DIVERA: %d Alarm(e) gefunden", len(alarms))
+
+    return max(alarms, key=lambda a: a.get("id", 0))
+
+
 class DiveraCoordinator(DataUpdateCoordinator):
     """Koordiniert DIVERA-Daten per WebSocket (Push-to-Pull).
 
@@ -60,7 +74,7 @@ class DiveraCoordinator(DataUpdateCoordinator):
             _LOGGER,
             config_entry=entry,
             name=DOMAIN,
-            # Polling startet aktiv; wird deaktiviert sobald WS verbunden ist
+            # Polling startet aktiv; wird deaktiviert, sobald WS verbunden ist
             update_interval=timedelta(seconds=FALLBACK_POLL_INTERVAL),
         )
 
@@ -148,23 +162,10 @@ class DiveraCoordinator(DataUpdateCoordinator):
         except aiohttp.ClientError as err:
             raise UpdateFailed(f"Verbindungsfehler: {err}") from err
 
-        alarm = self._extract_alarm(payload)
+        alarm = _extract_alarm(payload)
         if self.activity.update(alarm, time.time(), self.active_minutes):
             await self._activity_store.async_save(self.activity.as_dict())
         return alarm
-
-    def _extract_alarm(self, payload: dict):
-        """Neuesten aktiven Alarm aus der API-Antwort extrahieren."""
-        items = payload.get("data", {}).get("alarm", {}).get("items", [])
-
-        # items kann [] (kein Alarm) oder {id: alarm_obj} (Dict) sein
-        if not items or not isinstance(items, dict):
-            return None
-
-        alarms = list(items.values())
-        _LOGGER.debug("DIVERA: %d Alarm(e) gefunden", len(alarms))
-
-        return max(alarms, key=lambda a: a.get("id", 0))
 
     # ------------------------------------------------------------------
     # WebSocket-Schleife
@@ -253,42 +254,44 @@ class DiveraCoordinator(DataUpdateCoordinator):
                     )
                     return
 
-
-async def _handle_ws_message(self, raw: str, ws: aiohttp.ClientWebSocketResponse) -> None:
-    """Eingehende WebSocket-Nachricht verarbeiten."""
-    try:
-        data = __import__("json").loads(raw)
-    except ValueError:
-        _LOGGER.debug("DIVERA: Nicht-JSON-Nachricht empfangen: %s", raw)
-        return
-
-    msg_type = data.get("type", "")
-
-    if msg_type == "init":
-        _LOGGER.info("DIVERA: WebSocket erfolgreich authentifiziert (init empfangen)")
-        self._set_ws_connected(True)
-
-    elif msg_type == "jwtExpired":
-        _LOGGER.info("DIVERA: JWT abgelaufen – hole neuen JWT und authentifiziere neu")
+    async def _handle_ws_message(self, raw: str, ws: aiohttp.ClientWebSocketResponse) -> None:
+        """Eingehende WebSocket-Nachricht verarbeiten."""
         try:
-            new_jwt = await self.async_fetch_jwt()
-            auth_payload: dict = {"jwt": new_jwt}
-            if self.ucr_id:
-                auth_payload["ucr"] = int(self.ucr_id)
-            await ws.send_json({"type": "authenticate", "payload": auth_payload})
-        except Exception as err:  # noqa: BLE001
-            _LOGGER.error("DIVERA: JWT-Erneuerung fehlgeschlagen: %s", err)
-            raise
+            data = __import__("json").loads(raw)
+        except ValueError:
+            _LOGGER.debug("DIVERA: Nicht-JSON-Nachricht empfangen: %s", raw)
+            return
 
-    elif msg_type == "cluster-pull":
-        _LOGGER.debug("DIVERA: cluster-pull empfangen – lade neue Alarmdaten")
-        await self.async_refresh()
+        msg_type = data.get("type", "")
 
-    elif msg_type == "cluster-vehicle":
-        _LOGGER.debug("DIVERA: Fahrzeugstatus-Update: %s", data.get("payload"))
+        if msg_type == "init":
+            _LOGGER.info("DIVERA: WebSocket erfolgreich authentifiziert (init empfangen)")
+            await self.async_refresh()
 
-    elif msg_type == "user-status":
-        _LOGGER.debug("DIVERA: Nutzerstatus-Update: %s", data.get("payload"))
+            if self.last_update_success:
+                self._set_ws_connected(True)
 
-    else:
-        _LOGGER.debug("DIVERA: Unbekanntes WS-Event '%s': %s", msg_type, data)
+        elif msg_type == "jwtExpired":
+            _LOGGER.info("DIVERA: JWT abgelaufen – hole neuen JWT und authentifiziere neu")
+            try:
+                new_jwt = await self.async_fetch_jwt()
+                auth_payload: dict = {"jwt": new_jwt}
+                if self.ucr_id:
+                    auth_payload["ucr"] = int(self.ucr_id)
+                await ws.send_json({"type": "authenticate", "payload": auth_payload})
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.error("DIVERA: JWT-Erneuerung fehlgeschlagen: %s", err)
+                raise
+
+        elif msg_type == "cluster-pull":
+            _LOGGER.debug("DIVERA: cluster-pull empfangen – lade neue Alarmdaten")
+            await self.async_refresh()
+
+        elif msg_type == "cluster-vehicle":
+            _LOGGER.debug("DIVERA: Fahrzeugstatus-Update: %s", data.get("payload"))
+
+        elif msg_type == "user-status":
+            _LOGGER.debug("DIVERA: Nutzerstatus-Update: %s", data.get("payload"))
+
+        else:
+            _LOGGER.debug("DIVERA: Unbekanntes WS-Event '%s': %s", msg_type, data)

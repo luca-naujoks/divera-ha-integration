@@ -33,9 +33,13 @@ class ReauthTests(unittest.IsolatedAsyncioTestCase):
         self.entries = Mock()
         self.entries.async_get_known_entry.return_value = self.entry
         self.flow.hass = SimpleNamespace(config_entries=self.entries)
-        session = self.enterContext(patch("aiohttp.ClientSession"))
         self.get = Mock()
-        session.return_value.__aenter__.return_value = SimpleNamespace(get=self.get)
+        session = SimpleNamespace(get=self.get)
+        for module in ("config_flow", "coordinator"):
+            self.enterContext(patch(
+                f"custom_components.divera.{module}.async_get_clientsession",
+                return_value=session,
+            ))
 
     async def test_start_prompts_without_submitting_stored_key(self):
         form = await self.flow.async_step_reauth(self.entry.data)
@@ -79,6 +83,7 @@ class ReauthTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_rest_rejection_signals_auth_failure_to_home_assistant(self):
         coordinator = Mock(spec=DiveraCoordinator)
+        coordinator.hass = self.flow.hass
         coordinator.access_key = "expired"
         coordinator.ucr_id = "7"
         self.get.return_value = response(403)

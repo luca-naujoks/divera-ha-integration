@@ -3,22 +3,37 @@ blueprint:
   description: >
     Löst aus, wenn ein neuer DIVERA-Alarm eingeht – auch wenn bereits ein
     aktiver Einsatz vorliegt oder das Stichwort unverändert bleibt
-    (Attribut-Trigger auf "alarm-ID").
+    (Trigger auf sensor "Einsatz-ID").
     Optional können Stichwörter definiert werden, bei denen KEINE Aktion
     ausgeführt werden soll (z. B. "THL, Feuer Klein, Übung").
   domain: automation
   input:
     sensor_entity:
-      name: DIVERA-Alarm-Sensor der Einheit
-      description: >
-        Wähle den nach deiner Einheit benannten Sensor, zum Beispiel
-        „DIVERA Meine Einheit“ (`sensor.divera_meine_einheit`). Bei einem Einsatz
-        zeigt er das Stichwort als Zustand und die Einsatz-ID im Attribut `alarm-ID`.
+      name: Einsatz-ID
+      description: Wähle den Sensor „Einsatz-ID“ der gewünschten DIVERA-Einheit.
       selector:
         entity:
           filter:
             - integration: divera
               domain: sensor
+
+    title_entity:
+      name: Stichwort
+      description: Wähle den Sensor „Stichwort“ derselben Einheit.
+      selector:
+        entity:
+          filter:
+            - integration: divera
+              domain: sensor
+
+    closed_entity:
+      name: Geschlossen
+      description: Wähle den Binärsensor „Geschlossen“ derselben Einheit.
+      selector:
+        entity:
+          filter:
+            - integration: divera
+              domain: binary_sensor
 
     filter_keywords:
       name: Stichwörter filtern (optional)
@@ -37,7 +52,7 @@ blueprint:
         action:
 
 variables:
-  sensor_entity: !input sensor_entity
+  title_entity: !input title_entity
   filter_keywords: !input filter_keywords
 
 trigger:
@@ -46,41 +61,30 @@ trigger:
     to: null
 
 condition:
-  # Nur ein gültiger Einsatz, nicht das Entfernen der Einsatzdaten
+  # Nur auslösen, wenn die Einsatz-ID einen gültigen Wert annimmt.
   - condition: template
     value_template: >
-      {{
-        trigger.to_state is not none
-        and trigger.to_state.state not in
-          ['Kein aktiver Einsatz', '', 'unknown', 'unavailable']
-        and trigger.to_state.attributes.alarm-ID is defined
-        and trigger.to_state.attributes.alarm-ID not in
-          ['', none]
-        and trigger.to_state.attributes.stichwort is defined
-        and trigger.to_state.attributes.stichwort not in
-          ['Kein aktiver Einsatz', '', none]
-      }}
+      {{ trigger.to_state is not none
+         and trigger.to_state.state not in ['', 'unknown', 'unavailable'] }}
 
-  # Nicht auslösen, wenn Einsatz bereits geschlossen ist
-  - condition: template
-    value_template: >
-      {{ trigger.to_state.attributes.get('geschlossen') not in [true, 1, '1', 'true'] }}
+  # Bereits geschlossene Einsätze überspringen.
+  - condition: not
+    conditions:
+      - condition: state
+        entity_id: !input closed_entity
+        state: "on"
 
-  # Stichwort-Filter
+  # Stichwort der Einheit mit der Ausschlussliste vergleichen.
   - condition: template
     value_template: >
-      {% set stichwort = (trigger.to_state.attributes.get('stichwort') or '') | lower %}
-      {% set keywords = filter_keywords.split(',') | map('trim') | map('lower') | reject('eq', '') | list %}
-      {% if keywords | count == 0 %}
-        true
-      {% else %}
-        {% set ns = namespace(match=false) %}
-        {% for kw in keywords %}
-          {% if kw in stichwort %}
-            {% set ns.match = true %}
-          {% endif %}
-        {% endfor %}
-        {{ not ns.match }}
-      {% endif %}
+      {% set title = states(title_entity) | trim | lower %}
+      {% set ns = namespace(blocked=false) %}
+      {% for item in filter_keywords.split(',') %}
+        {% set keyword = item | trim | lower %}
+        {% if keyword and keyword in title %}
+          {% set ns.blocked = true %}
+        {% endif %}
+      {% endfor %}
+      {{ title not in ['', 'unknown', 'unavailable'] and not ns.blocked }}
 
 action: !input actions

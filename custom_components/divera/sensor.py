@@ -14,6 +14,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .coordinator import DiveraConfigEntry, DiveraCoordinator
 from .entity import DiveraEntity
+from .formatted_alarm_sensor import _get_formatted_alarm_message
 
 SENSORS = (
     SensorEntityDescription(key="title", translation_key="title"),
@@ -24,6 +25,7 @@ SENSORS = (
     SensorEntityDescription(key="lat", translation_key="lat"),
     SensorEntityDescription(key="lng", translation_key="lng"),
     SensorEntityDescription(key="vehicles", translation_key="vehicles"),
+    SensorEntityDescription(key="formatted_alarm_message", translation_key="formatted_alarm_message"),
 )
 
 
@@ -57,6 +59,13 @@ class DiveraSensor(DiveraEntity, SensorEntity):
         if alarm is None:
             return None
         key = self.entity_description.key
+
+        if key == "formatted_alarm_message":
+            message = _get_formatted_alarm_message(alarm)
+            if message is None:
+                return ""
+            return message[:255]
+
         value = alarm.get(key)
         if value is None:
             return None

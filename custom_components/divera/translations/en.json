@@ -70,6 +70,9 @@
       },
       "vehicles": {
         "name": "Vehicle count"
+      },
+      "formatted_alarm_message": {
+        "name": "Formatted Alarm Message"
       }
     },
     "binary_sensor": {

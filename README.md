@@ -85,9 +85,11 @@ bereits vorhandener, nicht geschlossener Einsatz den Timer ab Empfang.
 Die Attribute `alarm_id` und `expires_at` zeigen die zuletzt verarbeitete Einsatz-ID und Ablaufzeit.
 Während einer API-Störung zeigt auch dieser Sensor `unavailable`; die Ablaufzeit läuft weiter.
 
-### Originale Attribute Sensor Implementation (Migration)
+### Bestehende Automationen umstellen
 
-Die Originelle Attribute basierte Sensor implementierung wurde Entfernt. Daher müssen bestehende automationen auf die neuen Sensoren gewechselt werden
+Der bisherige Sammelsensor wurde entfernt. Importiere das aktualisierte Blueprint erneut und öffne jede bestehende DIVERA-Blueprint-Automation. Wähle **Einsatz-ID**, **Stichwort** und den Binärsensor **Geschlossen** vom Gerät derselben Einheit aus und speichere die Automation.
+
+Passe auch eigene Benachrichtigungen und Dashboards an, die auf Attribute des Sammelsensors zugreifen. Stichwort und Adresse findest du jetzt jeweils im Zustand des gleichnamigen Sensors.
 
 ## Blueprint – Alarm-Automation
 
@@ -107,15 +109,17 @@ In HA: **Einstellungen → Automationen → Blueprints** – das Blueprint ersch
 
 ### Blueprint verwenden
 
-Das Blueprint bietet folgende Einstellungen:
-
-| Einstellung             | Beschreibung                                                              |
-|-------------------------|---------------------------------------------------------------------------|
-| **DIVERA-Alarm-Sensor der Einheit** | Sensor `DIVERA <Einheitsname>` mit dem Attribut `alarm-ID` auswählen |
-| **Stichwörter filtern** | Kommagetrennte Stichwörter die NICHT auslösen sollen (z. B. `THL, Übung`) |
-| **Aktionen**            | Frei definierbar – Benachrichtigung, Licht, TTS, etc.                     |
+| Einstellung                         | Beschreibung                                                              |
+|-------------------------------------|---------------------------------------------------------------------------|
+| **Einsatz-ID**                      | Eine neue Einsatz-ID löst die Prüfung der Bedingungen aus.                |
+| **Stichwort**                       | Der Stichwortfilter prüft den Zustand dieses Sensors.                     |
+| **Geschlossen**                     | Steht dieser Binärsensor auf `on`, überspringt die Automation den Einsatz. |
+| **Stichwörter filtern**             | Kommagetrennte Stichwörter die NICHT auslösen sollen (z. B. `THL, Übung`) |
+| **Aktionen**                        | Frei definierbar – Benachrichtigung, Licht, TTS, etc.                     |
 
 ### Beispiel-Automation
+
+Ersetze die Beispiel-IDs durch die Entitäten deiner Einheit und wähle den Benachrichtigungsdienst deines Handys.
 
 ```yaml
 automation:
@@ -123,15 +127,17 @@ automation:
     use_blueprint:
       path: divera/divera_alarm.yaml
       input:
-        sensor_entity: sensor.divera_meine_einheit
+        sensor_entity: sensor.divera_meine_einheit_einsatz_id
+        title_entity: sensor.divera_meine_einheit_stichwort
+        closed_entity: binary_sensor.divera_meine_einheit_geschlossen
         filter_keywords: "THL, Übung, Feuer Klein"
         actions:
           - service: notify.mobile_app_mein_handy
             data:
               title: "Neuer Einsatz!"
               message: >
-                {{ state_attr('sensor.divera_meine_einheit', 'stichwort') }}
-                – {{ state_attr('sensor.divera_meine_einheit', 'adresse') }}
+                {{ states('sensor.divera_meine_einheit_stichwort') }}
+                – {{ states('sensor.divera_meine_einheit_adresse') }}
 ```
 
 ---
@@ -153,12 +159,12 @@ Logs einsehen unter: **Einstellungen → System → Protokolle**
 
 ## Fehlerbehebung
 
-| Problem                            | Lösung                                                           |
-|------------------------------------|------------------------------------------------------------------|
-| Integration erscheint nicht        | HA vollständig neu starten, nicht nur neu laden                  |
-| `Kein aktiver Einsatz` trotz Alarm | Debug-Logging aktivieren und Logs prüfen                         |
+| Problem                            | Lösung                                                                                                                                                       |
+|------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Integration erscheint nicht        | HA vollständig neu starten, nicht nur neu laden                                                                                                              |
+| Einsatz-ID fehlt trotz Alarm       | Debug-Logging aktivieren und Logs prüfen                                                                                                                     |
 | Ungültiger API-Schlüssel           | Neuen Accesskey für dieselbe Einheit in DIVERA generieren und in Home Assistant unter **Einstellungen → System → Reparaturen** beim DIVERA-Eintrag eingeben. |
-| Automation löst nicht aus          | Prüfen ob Stichwort-Filter das Stichwort ausschließt             |
+| Automation löst nicht aus          | Prüfen ob Stichwort-Filter das Stichwort ausschließt                                                                                                         |
 
 ---
 
