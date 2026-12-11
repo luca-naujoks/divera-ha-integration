@@ -2,8 +2,6 @@ import asyncio
 from types import SimpleNamespace
 import unittest
 
-import homeassistant
-
 from custom_components.divera.config_flow import (
     DiveraConfigFlow,
     DiveraOptionsFlow,

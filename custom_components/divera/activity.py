@@ -16,11 +16,11 @@ def alarm_bool(value: object) -> bool | None:
 
 @dataclass
 class AlarmActivity:
-    """Remember the last alarm even after its timer expires or it disappears."""
+    """Remember the last alarm even after its timer expires, or it disappears."""
 
     alarm_id: str | None = None
-    started_at: float | None = None
-    expires_at: float | None = None
+    started_at: float | int | None = None
+    expires_at: float | int | None = None
 
     @classmethod
     def restore(cls, data: dict | None, minutes: int) -> AlarmActivity:
@@ -51,11 +51,11 @@ class AlarmActivity:
             self.started_at = now
             self.expires_at = now + minutes * 60
 
-        if alarm_bool(alarm.get("closed")) is True:
+        if alarm_bool(alarm.get("closed")):
             self.expires_at = None
         return previous != self.as_dict()
 
-    def is_active(self, now: float) -> bool:
+    def is_active(self, now: float | int) -> bool:
         """An elapsed deadline remains stored to prevent accidental reactivation."""
         return self.expires_at is not None and now < self.expires_at
 
