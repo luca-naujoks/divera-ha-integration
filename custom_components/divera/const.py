@@ -37,6 +37,7 @@ ALARM_KEY_MAPPING: dict[str, str] = {
     "TH 4": "Technische Hilfe 4",
     "TH 5": "Technische Hilfe 5",
     "THAUST": "Auslaufende Betriebsstoffe",
+    "THAUST K": "Auslaufende Betriebsstoffe Klein",
     "THAUST G": "Auslaufende Betriebsstoffe Groß",
     "THDRZF": "Gegenstand droht zu fallen",
     "THPDRZS": "Person droht zu springen",
