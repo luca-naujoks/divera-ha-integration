@@ -43,7 +43,7 @@ variables:
 trigger:
   - platform: state
     entity_id: !input sensor_entity
-    attribute: alarm-ID
+    to: null
 
 condition:
   # Nur ein gültiger Einsatz, nicht das Entfernen der Einsatzdaten
@@ -61,7 +61,7 @@ condition:
           ['Kein aktiver Einsatz', '', none]
       }}
 
-  # Nicht auslösen, wenn Einsatz bereits geschlossen
+  # Nicht auslösen, wenn Einsatz bereits geschlossen ist
   - condition: template
     value_template: >
       {{ trigger.to_state.attributes.get('geschlossen') not in [true, 1, '1', 'true'] }}

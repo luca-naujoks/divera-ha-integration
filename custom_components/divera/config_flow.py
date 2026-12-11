@@ -6,6 +6,7 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import FlowResult
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
     SelectSelector,
     SelectSelectorConfig,
@@ -25,7 +26,6 @@ from .const import (
     DOMAIN,
     JWT_URL,
 )
-
 
 ACCESS_KEY_SCHEMA = vol.Schema({
     vol.Required(CONF_ACCESS_KEY): TextSelector(
@@ -146,41 +146,40 @@ class DiveraConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def _fetch_ucr(self, access_key: str) -> tuple[dict[str, str], str | None]:
         """Access Key validieren: JWT holen und UCR-Einheiten zurückgeben."""
+        session = async_get_clientsession(self.hass)
         # Schritt 1: JWT holen – das validiert gleichzeitig den Access Key
         try:
-            async with aiohttp.ClientSession() as session:
-                async with session.get(
+            async with session.get(
                     JWT_URL,
                     params={"accesskey": access_key},
                     timeout=aiohttp.ClientTimeout(total=10),
-                ) as resp:
-                    if resp.status in (401, 403):
-                        return {}, "invalid_auth"
-                    if resp.status != 200:
-                        return {}, "cannot_connect"
+            ) as resp:
+                if resp.status in (401, 403):
+                    return {}, "invalid_auth"
+                if resp.status != 200:
+                    return {}, "cannot_connect"
         except (aiohttp.ClientError, TimeoutError):
             return {}, "cannot_connect"
 
         # Schritt 2: Einheitenliste per pull/all laden
         try:
-            async with aiohttp.ClientSession() as session:
-                async with session.get(
+            async with session.get(
                     BASE_URL,
                     params={"accesskey": access_key},
                     timeout=aiohttp.ClientTimeout(total=10),
-                ) as resp:
-                    if resp.status in (401, 403):
-                        return {}, "invalid_auth"
-                    if resp.status != 200:
-                        return {}, "cannot_connect"
-                    payload = await resp.json()
+            ) as resp:
+                if resp.status in (401, 403):
+                    return {}, "invalid_auth"
+                if resp.status != 200:
+                    return {}, "cannot_connect"
+                payload = await resp.json()
         except (aiohttp.ClientError, TimeoutError, ValueError):
             return {}, "cannot_connect"
 
         if (
-            not isinstance(payload, dict)
-            or payload.get("success") is False
-            or not isinstance(payload.get("data"), dict)
+                not isinstance(payload, dict)
+                or payload.get("success") is False
+                or not isinstance(payload.get("data"), dict)
         ):
             return {}, "cannot_connect"
         ucr_raw = payload["data"].get("ucr", {})

@@ -1,7 +1,9 @@
 [project]
 name = "divera-ha-integration"
 version = "0.1.0"
-requires-python = ">=3.14"
+requires-python = ">=3.14.7"
 dependencies = [
-    "homeassistant>=2026.2.3",
+    "aiohttp>=3.13.3",
+    "homeassistant==2026.12.2",
+    "voluptuous>=0.15.2",
 ]

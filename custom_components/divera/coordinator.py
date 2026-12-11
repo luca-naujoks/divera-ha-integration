@@ -10,6 +10,7 @@ import aiohttp
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
@@ -98,18 +99,19 @@ class DiveraCoordinator(DataUpdateCoordinator):
 
     async def async_fetch_jwt(self) -> str:
         """JWT vom DIVERA-Server holen (ohne Bearer, nur mit Accesskey)."""
+        session = async_get_clientsession(self.hass)
+
         try:
-            async with aiohttp.ClientSession() as session:
-                async with session.get(
+            async with session.get(
                     JWT_URL,
                     params={"accesskey": self.access_key},
                     timeout=aiohttp.ClientTimeout(total=10),
-                ) as resp:
-                    if resp.status in (401, 403):
-                        raise ConfigEntryAuthFailed("Ungültiger Access Key")
-                    if resp.status != 200:
-                        raise UpdateFailed(f"JWT-Abruf fehlgeschlagen: HTTP {resp.status}")
-                    payload = await resp.json()
+            ) as resp:
+                if resp.status in (401, 403):
+                    raise ConfigEntryAuthFailed("Ungültiger Access Key")
+                if resp.status != 200:
+                    raise UpdateFailed(f"JWT-Abruf fehlgeschlagen: HTTP {resp.status}")
+                payload = await resp.json()
         except aiohttp.ClientError as err:
             raise UpdateFailed(f"Verbindungsfehler beim JWT-Abruf: {err}") from err
 
@@ -128,21 +130,21 @@ class DiveraCoordinator(DataUpdateCoordinator):
     async def _async_update_data(self):
         """Aktuelle Alarmdaten per REST laden."""
         params = {"accesskey": self.access_key}
+        session = async_get_clientsession(self.hass)
         if self.ucr_id:
             params["ucr"] = self.ucr_id
 
         try:
-            async with aiohttp.ClientSession() as session:
-                async with session.get(
+            async with session.get(
                     BASE_URL,
                     params=params,
                     timeout=aiohttp.ClientTimeout(total=10),
-                ) as resp:
-                    if resp.status in (401, 403):
-                        raise ConfigEntryAuthFailed("Ungültiger Access Key")
-                    if resp.status != 200:
-                        raise UpdateFailed(f"API-Fehler: HTTP {resp.status}")
-                    payload = await resp.json()
+            ) as resp:
+                if resp.status in (401, 403):
+                    raise ConfigEntryAuthFailed("Ungültiger Access Key")
+                if resp.status != 200:
+                    raise UpdateFailed(f"API-Fehler: HTTP {resp.status}")
+                payload = await resp.json()
         except aiohttp.ClientError as err:
             raise UpdateFailed(f"Verbindungsfehler: {err}") from err
 
@@ -216,76 +218,77 @@ class DiveraCoordinator(DataUpdateCoordinator):
     async def _ws_run_once(self) -> None:
         """Einmalige WebSocket-Sitzung: verbinden, auth, Events lesen."""
         jwt = await self.async_fetch_jwt()
+        session = async_get_clientsession(self.hass)
         _LOGGER.debug("DIVERA: JWT erfolgreich geholt, verbinde WebSocket …")
 
-        async with aiohttp.ClientSession() as session:
-            async with session.ws_connect(
+        async with session.ws_connect(
                 WS_URL,
                 heartbeat=25,  # Ping alle 25s gegen den 30s-Timeout
                 timeout=aiohttp.ClientTimeout(total=None, connect=15),
-            ) as ws:
-                # Authentifizierung sofort nach Verbindungsaufbau senden
-                auth_payload: dict = {"jwt": jwt}
-                if self.ucr_id:
-                    auth_payload["ucr"] = int(self.ucr_id)
+        ) as ws:
+            # Authentifizierung sofort nach Verbindungsaufbau senden
+            auth_payload: dict = {"jwt": jwt}
+            if self.ucr_id:
+                auth_payload["ucr"] = int(self.ucr_id)
 
-                await ws.send_json({"type": "authenticate", "payload": auth_payload})
-                _LOGGER.debug("DIVERA: authenticate gesendet")
+            await ws.send_json({"type": "authenticate", "payload": auth_payload})
+            _LOGGER.debug("DIVERA: authenticate gesendet")
 
-                async for msg in ws:
-                    if msg.type == aiohttp.WSMsgType.TEXT:
-                        await self._handle_ws_message(msg.data, ws)
-                    elif msg.type == aiohttp.WSMsgType.ERROR:
-                        raise UpdateFailed(f"WebSocket-Fehler: {ws.exception()}")
-                    elif msg.type in (
+            async for msg in ws:
+                if msg.type == aiohttp.WSMsgType.TEXT:
+                    await self._handle_ws_message(msg.data, ws)
+                elif msg.type == aiohttp.WSMsgType.ERROR:
+                    raise UpdateFailed(f"WebSocket-Fehler: {ws.exception()}")
+                elif msg.type in (
                         aiohttp.WSMsgType.CLOSE,
                         aiohttp.WSMsgType.CLOSING,
                         aiohttp.WSMsgType.CLOSED,
-                    ):
-                        close_code = msg.data
-                        close_reason = msg.extra or "kein Grund angegeben"
-                        _LOGGER.warning(
-                            "DIVERA: WebSocket-Verbindung getrennt – Code: %s, Grund: %s",
-                            close_code,
-                            close_reason,
-                        )
-                        return
+                ):
+                    close_code = msg.data
+                    close_reason = msg.extra or "kein Grund angegeben"
+                    _LOGGER.warning(
+                        "DIVERA: WebSocket-Verbindung getrennt – Code: %s, Grund: %s",
+                        close_code,
+                        close_reason,
+                    )
+                    return
 
-    async def _handle_ws_message(self, raw: str, ws: aiohttp.ClientWebSocketResponse) -> None:
-        """Eingehende WebSocket-Nachricht verarbeiten."""
+
+async def _handle_ws_message(self, raw: str, ws: aiohttp.ClientWebSocketResponse) -> None:
+    """Eingehende WebSocket-Nachricht verarbeiten."""
+    try:
+        data = __import__("json").loads(raw)
+    except ValueError:
+        _LOGGER.debug("DIVERA: Nicht-JSON-Nachricht empfangen: %s", raw)
+        return
+
+    msg_type = data.get("type", "")
+
+    if msg_type == "init":
+        _LOGGER.info("DIVERA: WebSocket erfolgreich authentifiziert (init empfangen)")
+        self._set_ws_connected(True)
+
+    elif msg_type == "jwtExpired":
+        _LOGGER.info("DIVERA: JWT abgelaufen – hole neuen JWT und authentifiziere neu")
         try:
-            data = __import__("json").loads(raw)
-        except ValueError:
-            _LOGGER.debug("DIVERA: Nicht-JSON-Nachricht empfangen: %s", raw)
-            return
+            new_jwt = await self.async_fetch_jwt()
+            auth_payload: dict = {"jwt": new_jwt}
+            if self.ucr_id:
+                auth_payload["ucr"] = int(self.ucr_id)
+            await ws.send_json({"type": "authenticate", "payload": auth_payload})
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.error("DIVERA: JWT-Erneuerung fehlgeschlagen: %s", err)
+            raise
 
-        msg_type = data.get("type", "")
+    elif msg_type == "cluster-pull":
+        _LOGGER.debug("DIVERA: cluster-pull empfangen – lade neue Alarmdaten")
+        await self.async_refresh()
 
-        if msg_type == "init":
-            _LOGGER.info("DIVERA: WebSocket erfolgreich authentifiziert (init empfangen)")
-            self._set_ws_connected(True)
+    elif msg_type == "cluster-vehicle":
+        _LOGGER.debug("DIVERA: Fahrzeugstatus-Update: %s", data.get("payload"))
 
-        elif msg_type == "jwtExpired":
-            _LOGGER.info("DIVERA: JWT abgelaufen – hole neuen JWT und authentifiziere neu")
-            try:
-                new_jwt = await self.async_fetch_jwt()
-                auth_payload: dict = {"jwt": new_jwt}
-                if self.ucr_id:
-                    auth_payload["ucr"] = int(self.ucr_id)
-                await ws.send_json({"type": "authenticate", "payload": auth_payload})
-            except Exception as err:  # noqa: BLE001
-                _LOGGER.error("DIVERA: JWT-Erneuerung fehlgeschlagen: %s", err)
-                raise
+    elif msg_type == "user-status":
+        _LOGGER.debug("DIVERA: Nutzerstatus-Update: %s", data.get("payload"))
 
-        elif msg_type == "cluster-pull":
-            _LOGGER.debug("DIVERA: cluster-pull empfangen – lade neue Alarmdaten")
-            await self.async_refresh()
-
-        elif msg_type == "cluster-vehicle":
-            _LOGGER.debug("DIVERA: Fahrzeugstatus-Update: %s", data.get("payload"))
-
-        elif msg_type == "user-status":
-            _LOGGER.debug("DIVERA: Nutzerstatus-Update: %s", data.get("payload"))
-
-        else:
-            _LOGGER.debug("DIVERA: Unbekanntes WS-Event '%s': %s", msg_type, data)
+    else:
+        _LOGGER.debug("DIVERA: Unbekanntes WS-Event '%s': %s", msg_type, data)
