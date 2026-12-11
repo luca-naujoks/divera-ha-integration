@@ -8,6 +8,13 @@
           "access_key": "API-Schlüssel"
         }
       },
+      "reauth_confirm": {
+        "title": "DIVERA-API-Schlüssel ersetzen",
+        "description": "Gib einen neuen API-Schlüssel für {name} ein. Wenn du die Standardeinheit eingerichtet hast, verwende einen Schlüssel mit derselben Standardeinheit.",
+        "data": {
+          "access_key": "Neuer API-Schlüssel"
+        }
+      },
       "select_ucr": {
         "title": "Einheit auswählen",
         "description": "Wähle die Einheit aus, für die Alarme angezeigt werden sollen.",
@@ -18,6 +25,7 @@
       }
     },
     "error": {
+      "wrong_unit": "Dieser API-Schlüssel hat keinen Zugriff auf die eingerichtete Einheit.",
       "invalid_auth": "Ungültiger API-Schlüssel. Bitte prüfe den Schlüssel und versuche es erneut.",
       "cannot_connect": "Verbindung zum DIVERA-Server fehlgeschlagen. Bitte prüfe deine Internetverbindung."
     },
@@ -29,7 +37,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Aktiver Einsatz",
+        "title": "Einstellungen",
         "description": "Wird nach dieser Anzahl Minuten ausgeschaltet. Neue Einsätze starten den Timer neu; Aktualisierungen desselben Einsatzes nicht. Änderungen gelten ab dem ursprünglichen Aktivierungszeitpunkt.",
         "data": {
           "active_minutes": "Einsatzdauer (Minuten)"

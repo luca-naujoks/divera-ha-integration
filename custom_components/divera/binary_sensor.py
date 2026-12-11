@@ -13,15 +13,14 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_track_point_in_utc_time
 
 from .activity import alarm_bool
-from .const import DOMAIN
-from .coordinator import DiveraCoordinator
+from .coordinator import DiveraConfigEntry, DiveraCoordinator
 from .entity import DiveraEntity
 
 
 async def async_setup_entry(
-    hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
+    hass: HomeAssistant, entry: DiveraConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
-    coordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator = entry.runtime_data
     async_add_entities(
         [
             DiveraAlarmFlag(coordinator, entry, "priority"),

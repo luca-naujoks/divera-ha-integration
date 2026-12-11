@@ -30,6 +30,8 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 
+type DiveraConfigEntry = ConfigEntry[DiveraCoordinator]
+
 
 class DiveraCoordinator(DataUpdateCoordinator):
     """Koordiniert DIVERA-Daten per WebSocket (Push-to-Pull).
@@ -42,7 +44,7 @@ class DiveraCoordinator(DataUpdateCoordinator):
       5. Fallback: falls WS-Verbindung weg, greift der reguläre Poll-Intervall.
     """
 
-    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+    def __init__(self, hass: HomeAssistant, entry: DiveraConfigEntry) -> None:
         self.access_key: str = entry.data[CONF_ACCESS_KEY]
         self.ucr_id: str | None = entry.data.get(CONF_UCR_ID)
         self._jwt: str | None = None
@@ -103,7 +105,7 @@ class DiveraCoordinator(DataUpdateCoordinator):
                     params={"accesskey": self.access_key},
                     timeout=aiohttp.ClientTimeout(total=10),
                 ) as resp:
-                    if resp.status == 401:
+                    if resp.status in (401, 403):
                         raise ConfigEntryAuthFailed("Ungültiger Access Key")
                     if resp.status != 200:
                         raise UpdateFailed(f"JWT-Abruf fehlgeschlagen: HTTP {resp.status}")
@@ -136,7 +138,7 @@ class DiveraCoordinator(DataUpdateCoordinator):
                     params=params,
                     timeout=aiohttp.ClientTimeout(total=10),
                 ) as resp:
-                    if resp.status == 401:
+                    if resp.status in (401, 403):
                         raise ConfigEntryAuthFailed("Ungültiger Access Key")
                     if resp.status != 200:
                         raise UpdateFailed(f"API-Fehler: HTTP {resp.status}")
@@ -192,9 +194,10 @@ class DiveraCoordinator(DataUpdateCoordinator):
                 _LOGGER.debug("DIVERA WebSocket-Task wurde beendet")
                 self._set_ws_connected(False)
                 return
-            except ConfigEntryAuthFailed:
-                _LOGGER.error("DIVERA: Ungültiger Access Key – WebSocket wird nicht neu verbunden")
+            except ConfigEntryAuthFailed as err:
                 self._set_ws_connected(False)
+                self.async_set_update_error(err)
+                self.config_entry.async_start_reauth(self.hass)
                 return
             except Exception as err:  # noqa: BLE001
                 self._set_ws_connected(False)

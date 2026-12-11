@@ -8,6 +8,13 @@
           "access_key": "API Key"
         }
       },
+      "reauth_confirm": {
+        "title": "Replace DIVERA API key",
+        "description": "Enter a new API key for {name}. If you configured the default unit, use a key with the same default unit.",
+        "data": {
+          "access_key": "New API key"
+        }
+      },
       "select_ucr": {
         "title": "Select unit",
         "description": "Select the unit whose alarms should be displayed.",
@@ -18,6 +25,7 @@
       }
     },
     "error": {
+      "wrong_unit": "This API key does not grant access to the configured unit.",
       "invalid_auth": "Invalid API key. Please check the key and try again.",
       "cannot_connect": "Failed to connect to the DIVERA server. Please check your internet connection."
     },
@@ -29,7 +37,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Alarm activity",
+        "title": "Settings",
         "description": "Turns off after this many minutes. New alarms restart the timer; updates to the same alarm do not. Changes apply from the original activation time.",
         "data": {
           "active_minutes": "Active alarm duration (minutes)"

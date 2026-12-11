@@ -1,5 +1,7 @@
 # DIVERA 24/7 – Home Assistant Integration
-## Dieses Repository ist ein Fork von lassefactory´s https://github.com/lassefactory/divera-hacs. Riesen dank für die Grundarbeit <3
+
+> [!IMPORTANT]
+> Dieses Repository ist ein Fork von [lassefactory´s Divera 24/7 Integration](https://github.com/lassefactory/divera-hacs). Riesen dank für die Grundarbeit <3
 
 Eine inoffizielle Home Assistant Integration für DIVERA 24/7, die Einsätze in Echtzeit über eine WebSocket-Verbindung empfängt.
 
@@ -49,18 +51,18 @@ Die Integration verbindet sich dauerhaft per **WebSocket** mit den DIVERA-Server
 Nach der Einrichtung werden einzelne Sensoren für die Einsatzdaten erstellt.
 Alle verwenden dieselbe WebSocket-/REST-Aktualisierung; zusätzliche Sensoren erzeugen keine zusätzlichen API-Abfragen.
 
-| Sensor | Inhalt |
-|---|---|
-| Stichwort | Alarmstichwort |
-| Beschreibung | Meldungstext, auf 255 Zeichen gekürzt; vollständiger Text im Attribut `full_description` |
-| Adresse | Einsatzadresse (maximal 255 Zeichen) |
-| Einsatz-ID | DIVERA Alarm-ID |
-| Alarmiert am | Zeitpunkt als nativer Home-Assistant-Zeitstempel |
-| Breitengrad / Längengrad | GPS-Koordinaten als Zahlen |
-| Anzahl Fahrzeuge | Anzahl der Einträge in der Fahrzeugliste; vollständige Liste im Attribut `vehicles` |
-| Sonderrechte (Binärsensor) | Wert des API-Felds `priority` |
-| Geschlossen (Binärsensor) | Wert des API-Felds `closed` |
-| Aktiver Einsatz (Binärsensor) | Zeitlich begrenzte Anzeige eines Einsatzes |
+| Sensor                        | Inhalt                                                                                   |
+|-------------------------------|------------------------------------------------------------------------------------------|
+| Stichwort                     | Alarmstichwort                                                                           |
+| Beschreibung                  | Meldungstext, auf 255 Zeichen gekürzt; vollständiger Text im Attribut `full_description` |
+| Adresse                       | Einsatzadresse (maximal 255 Zeichen)                                                     |
+| Einsatz-ID                    | DIVERA Alarm-ID                                                                          |
+| Alarmiert am                  | Zeitpunkt als nativer Home-Assistant-Zeitstempel                                         |
+| Breitengrad / Längengrad      | GPS-Koordinaten als Zahlen                                                               |
+| Anzahl Fahrzeuge              | Anzahl der Einträge in der Fahrzeugliste; vollständige Liste im Attribut `vehicles`      |
+| Sonderrechte (Binärsensor)    | Wert des API-Felds `priority`                                                            |
+| Geschlossen (Binärsensor)     | Wert des API-Felds `closed`                                                              |
+| Aktiver Einsatz (Binärsensor) | Zeitlich begrenzte Anzeige eines Einsatzes                                               |
 
 Die Namen werden auf Deutsch und Englisch übersetzt. Entity-IDs vergibt Home Assistant automatisch;
 sie können in den Einstellungen angepasst werden. Fehlende oder ungültige Werte erscheinen als
@@ -83,33 +85,9 @@ bereits vorhandener, nicht geschlossener Einsatz den Timer ab Empfang.
 Die Attribute `alarm_id` und `expires_at` zeigen die zuletzt verarbeitete Einsatz-ID und Ablaufzeit.
 Während einer API-Störung zeigt auch dieser Sensor `unavailable`; die Ablaufzeit läuft weiter.
 
-### Bisheriger Sensor (weiterhin verfügbar)
+### Originale Attribute Sensor Implementation (Migration)
 
-Der bisherige Sensor bleibt mit seinem Zustand, seiner eindeutigen ID und allen Attributen erhalten,
-damit bestehende Dashboards, Automationen und Blueprint-Instanzen weiter funktionieren:
-
-**`sensor.divera_<einheitname>`**
-
-| | |
-|---|---|
-| **State** | Stichwort des aktiven Alarms oder `Kein aktiver Einsatz` |
-
-### Attribute
-
-| Attribut | Beschreibung |
-|---|---|
-| `stichwort` | Alarmstichwort |
-| `beschreibung` | Freitext / Meldungstext |
-| `adresse` | Einsatzadresse |
-| `einsatz_id` | Interne DIVERA Alarm-ID |
-| `prioritaet` | Sonderrechte (true/false) |
-| `alarmiert_am` | Alarmierungszeitpunkt (ISO 8601) |
-| `geschlossen` | true wenn Einsatz abgeschlossen |
-| `fahrzeuge` | Alarmierte Fahrzeuge |
-| `latitude` / `longitude` | GPS-Koordinaten |
-| + weitere | Alle weiteren Felder aus der DIVERA API |
-
----
+Die Originelle Attribute basierte Sensor implementierung wurde Entfernt. Daher müssen bestehende automationen auf die neuen Sensoren gewechselt werden
 
 ## Blueprint – Alarm-Automation
 
@@ -119,7 +97,7 @@ mit demselben Stichwort. Änderungen am Text desselben Einsatzes lösen keine ne
 
 ### Blueprint installieren
 
-[![Blueprint importieren](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Flassefactory%2Fdivera-hacs%2Fmain%2Fblueprints%2Fdivera_alarm.yaml)
+[![Blueprint importieren](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Fluca-naujoks%2Fdivera-ha-integration%2Fmain%2Fblueprints%2Fdivera_alarm.yaml)
 
 Oder manuell: Datei `blueprints/divera_alarm.yaml` kopieren nach:
 ```
@@ -131,11 +109,11 @@ In HA: **Einstellungen → Automationen → Blueprints** – das Blueprint ersch
 
 Das Blueprint bietet folgende Einstellungen:
 
-| Einstellung | Beschreibung |
-|---|---|
-| **DIVERA Sensor** | Bisherigen DIVERA-Alarm-Sensor mit dem Attribut `einsatz_id` auswählen |
+| Einstellung             | Beschreibung                                                              |
+|-------------------------|---------------------------------------------------------------------------|
+| **DIVERA-Alarm-Sensor der Einheit** | Sensor `DIVERA <Einheitsname>` mit dem Attribut `alarm-ID` auswählen |
 | **Stichwörter filtern** | Kommagetrennte Stichwörter die NICHT auslösen sollen (z. B. `THL, Übung`) |
-| **Aktionen** | Frei definierbar – Benachrichtigung, Licht, TTS, etc. |
+| **Aktionen**            | Frei definierbar – Benachrichtigung, Licht, TTS, etc.                     |
 
 ### Beispiel-Automation
 
@@ -175,12 +153,12 @@ Logs einsehen unter: **Einstellungen → System → Protokolle**
 
 ## Fehlerbehebung
 
-| Problem | Lösung |
-|---|---|
-| Integration erscheint nicht | HA vollständig neu starten, nicht nur neu laden |
-| `Kein aktiver Einsatz` trotz Alarm | Debug-Logging aktivieren und Logs prüfen |
-| Ungültiger API-Schlüssel | Neuen Accesskey in DIVERA unter Einstellungen → DEBUG generieren |
-| Automation löst nicht aus | Prüfen ob Stichwort-Filter das Stichwort ausschließt |
+| Problem                            | Lösung                                                           |
+|------------------------------------|------------------------------------------------------------------|
+| Integration erscheint nicht        | HA vollständig neu starten, nicht nur neu laden                  |
+| `Kein aktiver Einsatz` trotz Alarm | Debug-Logging aktivieren und Logs prüfen                         |
+| Ungültiger API-Schlüssel           | Neuen Accesskey für dieselbe Einheit in DIVERA generieren und in Home Assistant unter **Einstellungen → System → Reparaturen** beim DIVERA-Eintrag eingeben. |
+| Automation löst nicht aus          | Prüfen ob Stichwort-Filter das Stichwort ausschließt             |
 
 ---
 

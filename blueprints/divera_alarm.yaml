@@ -3,19 +3,22 @@ blueprint:
   description: >
     Löst aus, wenn ein neuer DIVERA-Alarm eingeht – auch wenn bereits ein
     aktiver Einsatz vorliegt oder das Stichwort unverändert bleibt
-    (Attribut-Trigger auf "einsatz_id").
+    (Attribut-Trigger auf "alarm-ID").
     Optional können Stichwörter definiert werden, bei denen KEINE Aktion
     ausgeführt werden soll (z. B. "THL, Feuer Klein, Übung").
   domain: automation
   input:
     sensor_entity:
-      name: DIVERA Sensor
+      name: DIVERA-Alarm-Sensor der Einheit
       description: >
-        Der bisherige DIVERA-Alarm-Sensor mit den Attributen einsatz_id,
-        stichwort und geschlossen (nicht die einzelnen Attribut-Sensoren).
+        Wähle den nach deiner Einheit benannten Sensor, zum Beispiel
+        „DIVERA Meine Einheit“ (`sensor.divera_meine_einheit`). Bei einem Einsatz
+        zeigt er das Stichwort als Zustand und die Einsatz-ID im Attribut `alarm-ID`.
       selector:
         entity:
-          domain: sensor
+          filter:
+            - integration: divera
+              domain: sensor
 
     filter_keywords:
       name: Stichwörter filtern (optional)
@@ -40,7 +43,7 @@ variables:
 trigger:
   - platform: state
     entity_id: !input sensor_entity
-    attribute: einsatz_id
+    attribute: alarm-ID
 
 condition:
   # Nur ein gültiger Einsatz, nicht das Entfernen der Einsatzdaten
@@ -50,15 +53,15 @@ condition:
         trigger.to_state is not none
         and trigger.to_state.state not in
           ['Kein aktiver Einsatz', '', 'unknown', 'unavailable']
-        and trigger.to_state.attributes.einsatz_id is defined
-        and trigger.to_state.attributes.einsatz_id not in
+        and trigger.to_state.attributes.alarm-ID is defined
+        and trigger.to_state.attributes.alarm-ID not in
           ['', none]
         and trigger.to_state.attributes.stichwort is defined
         and trigger.to_state.attributes.stichwort not in
           ['Kein aktiver Einsatz', '', none]
       }}
 
-  # Nicht auslösen wenn Einsatz bereits geschlossen
+  # Nicht auslösen, wenn Einsatz bereits geschlossen
   - condition: template
     value_template: >
       {{ trigger.to_state.attributes.get('geschlossen') not in [true, 1, '1', 'true'] }}

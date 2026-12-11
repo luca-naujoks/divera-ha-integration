@@ -10,6 +10,9 @@ from homeassistant.helpers.selector import (
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
 )
 
 from .const import (
@@ -22,6 +25,13 @@ from .const import (
     DOMAIN,
     JWT_URL,
 )
+
+
+ACCESS_KEY_SCHEMA = vol.Schema({
+    vol.Required(CONF_ACCESS_KEY): TextSelector(
+        TextSelectorConfig(type=TextSelectorType.PASSWORD)
+    ),
+})
 
 
 def _timeout_schema(default: int = DEFAULT_ACTIVE_MINUTES) -> vol.Schema:
@@ -63,7 +73,34 @@ class DiveraConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="user",
-            data_schema=vol.Schema({vol.Required(CONF_ACCESS_KEY): str}),
+            data_schema=ACCESS_KEY_SCHEMA,
+            errors=errors,
+        )
+
+    async def async_step_reauth(self, entry_data) -> FlowResult:
+        """Ask for a replacement key for the existing entry."""
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(self, user_input=None) -> FlowResult:
+        entry = self._get_reauth_entry()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            access_key = user_input[CONF_ACCESS_KEY].strip()
+            units, error = await self._fetch_ucr(access_key)
+            unit_id = str(entry.data.get(CONF_UCR_ID, "0"))
+            if error:
+                errors["base"] = error
+            elif unit_id != "0" and unit_id not in units:
+                errors["base"] = "wrong_unit"
+            else:
+                return self.async_update_reload_and_abort(
+                    entry, data_updates={CONF_ACCESS_KEY: access_key}
+                )
+
+        return self.async_show_form(
+            step_id="reauth_confirm",
+            data_schema=ACCESS_KEY_SCHEMA,
+            description_placeholders={"name": entry.title},
             errors=errors,
         )
 
@@ -117,11 +154,11 @@ class DiveraConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     params={"accesskey": access_key},
                     timeout=aiohttp.ClientTimeout(total=10),
                 ) as resp:
-                    if resp.status == 401:
+                    if resp.status in (401, 403):
                         return {}, "invalid_auth"
                     if resp.status != 200:
                         return {}, "cannot_connect"
-        except aiohttp.ClientError:
+        except (aiohttp.ClientError, TimeoutError):
             return {}, "cannot_connect"
 
         # Schritt 2: Einheitenliste per pull/all laden
@@ -132,28 +169,42 @@ class DiveraConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     params={"accesskey": access_key},
                     timeout=aiohttp.ClientTimeout(total=10),
                 ) as resp:
-                    if resp.status == 401:
+                    if resp.status in (401, 403):
                         return {}, "invalid_auth"
                     if resp.status != 200:
                         return {}, "cannot_connect"
                     payload = await resp.json()
-        except aiohttp.ClientError:
+        except (aiohttp.ClientError, TimeoutError, ValueError):
             return {}, "cannot_connect"
 
-        ucr_raw = payload.get("data", {}).get("ucr", {})
-        if not isinstance(ucr_raw, dict) or not ucr_raw:
+        if (
+            not isinstance(payload, dict)
+            or payload.get("success") is False
+            or not isinstance(payload.get("data"), dict)
+        ):
+            return {}, "cannot_connect"
+        ucr_raw = payload["data"].get("ucr", {})
+        if isinstance(ucr_raw, list):
+            if any(not isinstance(unit, dict) or unit.get("id") is None for unit in ucr_raw):
+                return {}, "cannot_connect"
+            ucr_raw = {str(unit["id"]): unit for unit in ucr_raw}
+        if not isinstance(ucr_raw, dict):
+            return {}, "cannot_connect"
+        if not ucr_raw:
             # No units found – still valid key; create a single unnamed entry
             return {"0": "Standard"}, None
 
         options: dict[str, str] = {}
         for ucr_id, ucr_data in ucr_raw.items():
+            if not isinstance(ucr_data, dict):
+                return {}, "cannot_connect"
             name = ucr_data.get("name") or ucr_data.get("shortname") or str(ucr_id)
             options[str(ucr_id)] = name
 
         return options, None
 
 
-class DiveraOptionsFlow(config_entries.OptionsFlow):
+class DiveraOptionsFlow(config_entries.OptionsFlowWithReload):
     """Allow existing installations to configure the activity timeout."""
 
     async def async_step_init(self, user_input=None) -> FlowResult:
