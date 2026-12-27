@@ -68,6 +68,8 @@ class DiveraCoordinator(DataUpdateCoordinator):
         self.active_minutes = entry.options.get(CONF_ACTIVE_MINUTES, DEFAULT_ACTIVE_MINUTES)
         self.activity = AlarmActivity()
         self._activity_store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.activity")
+        self._alarm_store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.alarm")
+        self._last_alarm: dict | None = None
 
         super().__init__(
             hass,
@@ -83,6 +85,8 @@ class DiveraCoordinator(DataUpdateCoordinator):
         self.activity = AlarmActivity.restore(
             await self._activity_store.async_load(), self.active_minutes
         )
+        alarm = await self._alarm_store.async_load()
+        self._last_alarm = alarm if isinstance(alarm, dict) and alarm else None
 
     # ------------------------------------------------------------------
     # Fallback-Polling Steuerung
@@ -165,7 +169,10 @@ class DiveraCoordinator(DataUpdateCoordinator):
         alarm = _extract_alarm(payload)
         if self.activity.update(alarm, time.time(), self.active_minutes):
             await self._activity_store.async_save(self.activity.as_dict())
-        return alarm
+        if alarm is not None and alarm != self._last_alarm:
+            await self._alarm_store.async_save(alarm)
+            self._last_alarm = alarm
+        return self._last_alarm
 
     # ------------------------------------------------------------------
     # WebSocket-Schleife
